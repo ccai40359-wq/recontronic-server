@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/spf13/viper"
@@ -14,6 +16,7 @@ type Config struct {
 	Worker   WorkerConfig
 	Logging  LoggingConfig
 	Security SecurityConfig
+	Alerts   AlertsConfig
 }
 
 type ServerConfig struct {
@@ -61,11 +64,19 @@ type SecurityConfig struct {
 	AllowedOrigins []string
 }
 
+type AlertsConfig struct {
+	SlackWebhookURL string
+}
+
 func Load() (*Config, error) {
 	viper.SetConfigName("config")
 	viper.SetConfigType("yaml")
 	viper.AddConfigPath("./configs")
 	viper.AddConfigPath(".")
+	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	if err := viper.BindEnv("alerts.slackwebhookurl", "SLACK_WEBHOOK_URL"); err != nil {
+		return nil, fmt.Errorf("unable to bind Slack webhook URL env var: %w", err)
+	}
 
 	viper.AutomaticEnv()
 
@@ -83,7 +94,28 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("unable to decode config: %w", err)
 	}
 
+	if err := validate(&config); err != nil {
+		return nil, err
+	}
+
 	return &config, nil
+}
+
+func validate(config *Config) error {
+	if config.Alerts.SlackWebhookURL == "" {
+		return nil
+	}
+
+	parsedURL, err := url.ParseRequestURI(config.Alerts.SlackWebhookURL)
+	if err != nil || parsedURL.Scheme == "" || parsedURL.Host == "" {
+		return fmt.Errorf("alerts.slackwebhookurl must be a valid URL")
+	}
+
+	if parsedURL.Scheme != "https" {
+		return fmt.Errorf("alerts.slackwebhookurl must use https")
+	}
+
+	return nil
 }
 
 func setDefaults() {
@@ -121,4 +153,7 @@ func setDefaults() {
 	// Security defaults
 	viper.SetDefault("security.ratelimitrps", 100)
 	viper.SetDefault("security.allowedorigins", []string{"*"})
+
+	// Alert defaults
+	viper.SetDefault("alerts.slackwebhookurl", "")
 }

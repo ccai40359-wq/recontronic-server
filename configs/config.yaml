@@ -37,3 +37,6 @@ security:
   ratelimitrps: 100
   allowedorigins:
     - "*"
+
+alerts:
+  slackwebhookurl: ""
